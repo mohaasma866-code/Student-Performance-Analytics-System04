@@ -1,0 +1,1 @@
+</div><footer class="footer">Student Performance Analytics Management System <span>•</span> Academic administration</footer></main></div><script src="assets/app.js?v=<?=filemtime(__DIR__.'/../assets/app.js')?>"></script></body></html>
