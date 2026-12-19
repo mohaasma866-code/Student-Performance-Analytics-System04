@@ -3,6 +3,34 @@ declare(strict_types=1);
 
 function ensure_performance_schema(PDO $pdo): void {
     $pdo->exec("
+        CREATE TABLE IF NOT EXISTS semesters (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            code VARCHAR(30) NOT NULL UNIQUE,
+            label VARCHAR(60) NOT NULL,
+            sort_order INT NOT NULL DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    if ((int)$pdo->query('SELECT COUNT(*) FROM semesters')->fetchColumn() === 0) {
+        $seedSem = $pdo->prepare('INSERT IGNORE INTO semesters (code, label, sort_order) VALUES (?, ?, ?)');
+        foreach ([
+            ['Semester 1', 'Semester 1 (Year 1 • S1)', 1],
+            ['Semester 2', 'Semester 2 (Year 1 • S2)', 2],
+            ['Semester 3', 'Semester 3 (Year 2 • S1)', 3],
+            ['Semester 4', 'Semester 4 (Year 2 • S2)', 4],
+            ['Semester 5', 'Semester 5 (Year 3 • S1)', 5],
+            ['Semester 6', 'Semester 6 (Year 3 • S2)', 6],
+            ['Semester 7', 'Semester 7 (Year 4 • S1)', 7],
+            ['Semester 8', 'Semester 8 (Year 4 • S2)', 8],
+            ['2026-S1', 'Semester 9 (2026 • S1)', 9],
+            ['2026-S2', 'Semester 10 (2026 • S2)', 10],
+        ] as $semRow) {
+            $seedSem->execute($semRow);
+        }
+    }
+
+    $pdo->exec("
         CREATE TABLE IF NOT EXISTS student_performance (
             id INT AUTO_INCREMENT PRIMARY KEY,
             student_id INT NOT NULL,
@@ -19,6 +47,22 @@ function ensure_performance_schema(PDO $pdo): void {
             CONSTRAINT fk_perf_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
+}
+
+function fetch_semester_options(PDO $pdo): array {
+    ensure_performance_schema($pdo);
+    $rows = $pdo->query('SELECT code, label FROM semesters ORDER BY sort_order ASC, id ASC')->fetchAll();
+    $map = [];
+    foreach ($rows as $r) {
+        $map[$r['code']] = $r['label'];
+    }
+    $extra = $pdo->query('SELECT DISTINCT semester FROM student_performance ORDER BY semester ASC')->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($extra as $sem) {
+        if ($sem !== '' && !isset($map[$sem])) {
+            $map[$sem] = $sem;
+        }
+    }
+    return $map;
 }
 
 function compute_course_score(array $row): float {
@@ -375,21 +419,21 @@ function build_ai_academic_insights(array $kpis, array $deptCharts, array $cours
 function seed_demo_cohort(PDO $pdo): array {
     ensure_performance_schema($pdo);
 
-    // Ensure standard SNU departments exist
+    // Ensure standard SNU departments (10 departments) exist
     $deptMap = [];
     $existingDepts = $pdo->query('SELECT id, name FROM departments')->fetchAll();
     foreach ($existingDepts as $d) {
         $deptMap[strtolower(trim($d['name']))] = (int)$d['id'];
     }
 
-    $findDept = function (string $keyword, string $fallbackCode, string $fallbackName) use ($pdo, &$deptMap): int {
+    $findDept = function (string $keyword, string $fallbackCode, string $fallbackName, string $desc = '') use ($pdo, &$deptMap): int {
         foreach ($deptMap as $name => $id) {
             if (str_contains($name, strtolower($keyword))) {
                 return $id;
             }
         }
         $stmt = $pdo->prepare('INSERT IGNORE INTO departments(code, name, description) VALUES(?,?,?)');
-        $stmt->execute([$fallbackCode, $fallbackName, $fallbackName . ' Department']);
+        $stmt->execute([$fallbackCode, $fallbackName, $desc ?: ($fallbackName . ' Department')]);
         $id = (int)$pdo->lastInsertId();
         if (!$id) {
             $q = $pdo->prepare('SELECT id FROM departments WHERE code = ?');
@@ -400,9 +444,16 @@ function seed_demo_cohort(PDO $pdo): array {
         return $id;
     };
 
-    $csId = $findDept('computer', 'CS-01', 'Computer Science');
-    $engId = $findDept('eng', 'ENG-02', 'Engineering');
-    $medId = $findDept('med', 'MED-03', 'Medicine');
+    $csId = $findDept('computer', 'CS-01', 'Computer Science', 'Software engineering, AI, networks, and data systems');
+    $engId = $findDept('eng', 'ENG-02', 'Engineering', 'Civil, electrical, and mechanical engineering');
+    $medId = $findDept('med', 'MED-03', 'Medicine', 'General medicine and clinical sciences');
+    $findDept('business', 'BUS-04', 'Business Administration', 'Management, entrepreneurship, and strategy');
+    $findDept('law', 'LAW-05', 'Law & Sharia', 'Legal studies, constitutional law, and Sharia');
+    $findDept('education', 'EDU-06', 'Education', 'Pedagogy, curriculum, and educational leadership');
+    $findDept('agriculture', 'AGR-07', 'Agriculture & Veterinary', 'Agronomy, livestock, and veterinary sciences');
+    $findDept('economics', 'ECO-08', 'Economics & Political Science', 'Macroeconomics, public policy, and governance');
+    $findDept('public health', 'PUB-09', 'Public Health', 'Epidemiology, community health, and nutrition');
+    $findDept('accounting', 'ACC-10', 'Accounting & Finance', 'Auditing, corporate finance, and banking');
 
     // Ensure sample courses exist
     $coursesToEnsure = [

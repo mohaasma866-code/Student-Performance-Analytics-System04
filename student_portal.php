@@ -56,9 +56,7 @@ if (!$student) {
     exit;
 }
 
-$semesters = $pdo->prepare('SELECT DISTINCT semester FROM student_performance WHERE student_id = ? ORDER BY semester DESC');
-$semesters->execute([$studentId]);
-$semesterOptions = $semesters->fetchAll(PDO::FETCH_COLUMN);
+$semesterOptions = fetch_semester_options($pdo);
 
 $selectedSemester = trim((string)($_GET['semester'] ?? ''));
 $perfSql = '
@@ -196,8 +194,8 @@ include 'partials/layout_top.php';
     <form method="get" class="search">
       <select name="semester" onchange="this.form.submit()" style="border:1px solid #e2e8f0;border-radius:9px;padding:9px 11px;font:13px 'DM Sans';background:#fff">
         <option value="">All semesters</option>
-        <?php foreach ($semesterOptions as $sem): ?>
-          <option value="<?= e($sem) ?>" <?= $selectedSemester === $sem ? 'selected' : '' ?>><?= e($sem) ?></option>
+        <?php foreach ($semesterOptions as $semCode => $semLabel): ?>
+          <option value="<?= e($semCode) ?>" <?= $selectedSemester === $semCode ? 'selected' : '' ?>><?= e($semLabel) ?></option>
         <?php endforeach; ?>
       </select>
       <?php if ($selectedSemester !== ''): ?>

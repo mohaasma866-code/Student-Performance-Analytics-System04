@@ -125,7 +125,7 @@ $filters = [
 
 $snapshot = fetch_analytics_snapshot($pdo, $filters);
 $departments = $pdo->query('SELECT id, name FROM departments ORDER BY name')->fetchAll();
-$semesterOptions = $pdo->query('SELECT DISTINCT semester FROM student_performance ORDER BY semester DESC')->fetchAll(PDO::FETCH_COLUMN);
+$semesterOptions = fetch_semester_options($pdo);
 $studentsList = $pdo->query('SELECT id, student_no, full_name FROM students ORDER BY full_name ASC')->fetchAll();
 $coursesList = $pdo->query('SELECT id, course_code, course_name FROM courses ORDER BY course_code ASC')->fetchAll();
 
@@ -188,8 +188,8 @@ include 'partials/layout_top.php';
     <label>Semester
       <select name="semester">
         <option value="">All semesters</option>
-        <?php foreach ($semesterOptions as $sem): ?>
-          <option value="<?= e($sem) ?>" <?= $filters['semester'] === $sem ? 'selected' : '' ?>><?= e($sem) ?></option>
+        <?php foreach ($semesterOptions as $semCode => $semLabel): ?>
+          <option value="<?= e($semCode) ?>" <?= $filters['semester'] === $semCode ? 'selected' : '' ?>><?= e($semLabel) ?></option>
         <?php endforeach; ?>
       </select>
     </label>
@@ -307,7 +307,12 @@ include 'partials/layout_top.php';
     </label>
 
     <label>Semester *
-      <input name="semester" required value="<?= e($editPerf['semester'] ?? '2026-S1') ?>" placeholder="e.g. 2026-S1">
+      <select name="semester" required>
+        <?php $selectedPerfSem = $editPerf['semester'] ?? '2026-S1'; ?>
+        <?php foreach ($semesterOptions as $semCode => $semLabel): ?>
+          <option value="<?= e($semCode) ?>" <?= $selectedPerfSem === $semCode ? 'selected' : '' ?>><?= e($semLabel) ?></option>
+        <?php endforeach; ?>
+      </select>
     </label>
 
     <label>Attendance Rate (0–100%) *
